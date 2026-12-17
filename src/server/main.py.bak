@@ -1,0 +1,46 @@
+import socket
+import re
+
+HOST = '127.0.0.1'
+PORT = 8080
+
+with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind((HOST, PORT))
+    s.listen(1) # to cislo =  pocet klientu, ktere se mohou pripojit, nez se dalsi odmita
+    conn, addr = s.accept()
+    with conn:
+        print('Connected by', addr)
+        while True:
+            data = conn.recv(4096)
+            if not data: break
+            (headers, body) = data.split(b"\r\n\r\n", 1)
+            splitheaders = headers.split(b"\r\n")
+            req = {}
+            for (index, item) in enumerate(splitheaders):
+                key = b"".join(re.findall(b"^[A-Za-z0-9-]+(?=:)|^[A-Z]+(?= /)", item)).decode()
+                if index == 0:
+                    value = item.decode().split(" ")
+                    method = value[0]
+                    path = value[1]
+                    version = value[2]
+                else:
+                    value = item.decode().split(" ", 1)
+                    req[key] = value[1]
+            request = {}
+            request["headers"] = req
+            request["method"] = method
+            request["body"] = body.decode()
+            request["uri"] = path
+            request["version"] = version
+            response_body = "Sebevrazda!"
+            response = (
+                f"{request['version']} 200 OK\r\n"
+                "Content-Type: text/html; charset=utf-8\r\n"
+                f"Content-Length: {len(response_body.encode('utf-8'))}\r\n"
+                "Connection: close\r\n"
+                "\r\n"
+                f"{response_body}"
+            )
+            conn.sendall(response.encode("utf-8"))
+            break
